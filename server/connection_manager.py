@@ -1,3 +1,5 @@
+from email import message
+
 from fastapi import WebSocket, WebSocketDisconnect
 from typing import Optional
 import asyncio
@@ -42,3 +44,23 @@ class ConnectionManager:
 
     def get_active_users(self) -> list[str]:
         return list(self.active_connections.keys())
+
+    
+    async def send_message(self, sender: str, recipient: str, message: dict):
+    
+        websocket = self.active_connections.get(recipient)
+
+        if websocket is None:
+            return False
+
+        try:
+            await websocket.send_json({
+                "sender": sender,
+                "recipient": recipient,
+                "message": message
+            })
+            return True
+
+        except (WebSocketDisconnect, RuntimeError):
+            await self.disconnect(recipient, websocket)
+            return False
