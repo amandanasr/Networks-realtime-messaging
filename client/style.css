@@ -67,6 +67,7 @@ input:focus-visible {
   max-width: 640px;
   margin: 0 auto;
   height: 100%;
+  height: 100dvh;          /* the visible height on phones (ignores the browser bar) */
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -77,6 +78,7 @@ input:focus-visible {
   align-items: center;
   gap: 10px;
   padding: 12px 14px;
+  padding-top: calc(12px + env(safe-area-inset-top));
   background: var(--ink);
   color: #fff;
 }
@@ -88,6 +90,15 @@ input:focus-visible {
   color: #fff;
   font-size: 1.4rem;
   padding: 2px 8px;
+}
+
+.text-btn {
+  border: 1px solid #ffffff66;
+  background: transparent;
+  color: #fff;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  border-radius: 999px;
 }
 
 .status {
@@ -105,20 +116,48 @@ input:focus-visible {
 .user-item {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   padding: 14px 16px;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
 .user-item:hover { background: var(--bg); }
-.user-name    { font-weight: 600; }
+
+.user-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.user-name { font-weight: 600; }
+.user-time { color: var(--muted); font-size: 0.75rem; flex-shrink: 0; }
+
 .user-preview {
+  flex: 1;
+  min-width: 0;
   color: var(--muted);
   font-size: 0.9rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* unread counter */
+.badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.user-item.unread .user-name,
+.user-item.unread .user-preview { color: var(--ink); font-weight: 600; }
 
 /* ===== Conversation ===== */
 .chat-view {
@@ -147,6 +186,9 @@ input:focus-visible {
 .bubble.mine   { align-self: flex-end;   background: var(--accent);  color: var(--accent-ink); border-bottom-right-radius: 4px; }
 .bubble.theirs { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 
+/* a message that could not be delivered: tap it to try again */
+.bubble.mine.failed { background: var(--danger); cursor: pointer; }
+
 .meta {
   margin-top: 2px;
   font-size: 0.72rem;
@@ -161,6 +203,7 @@ input:focus-visible {
   display: flex;
   gap: 8px;
   padding: 10px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--surface);
 }

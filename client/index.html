@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <!-- Makes the page scale correctly on phones -->
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Makes the page scale correctly on phones (cover = use the whole screen, even around the notch) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Team Chat</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -13,7 +13,7 @@
   <main id="login-screen" class="screen login">
     <h1>Team Chat</h1>
     <p class="hint">Enter your username to join.</p>
-    <input id="username-input" type="text" placeholder="Username" autocomplete="off" autocapitalize="none">
+    <input id="username-input" type="text" placeholder="Username" autocomplete="off" autocapitalize="none" maxlength="20">
     <button id="login-btn" type="button">Join chat</button>
     <p id="login-error" class="error"></p>
   </main>
@@ -24,6 +24,7 @@
       <button id="back-btn" class="icon-btn hidden" type="button" aria-label="Back to chats">&larr;</button>
       <h2 id="header-title">Chats</h2>
       <span id="status" class="status offline">offline</span>
+      <button id="logout-btn" class="text-btn" type="button">Log out</button>
     </header>
 
     <!-- List of users you can chat with -->
@@ -33,7 +34,7 @@
     <section id="chat-view" class="chat-view hidden">
       <div id="messages" class="messages"></div>
       <div class="composer">
-        <input id="message-input" type="text" placeholder="Write a message" autocomplete="off">
+        <input id="message-input" type="text" placeholder="Write a message" autocomplete="off" maxlength="1000">
         <button id="send-btn" type="button">Send</button>
       </div>
     </section>
