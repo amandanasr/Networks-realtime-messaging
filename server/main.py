@@ -10,6 +10,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from server.connection_manager import ConnectionManager
 from server.message_store import MessageStore
 from server.router import handle_frame
+from server.routes.sse import router as sse_router
 
 log = logging.getLogger("server")
 
@@ -18,6 +19,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     app = FastAPI()
     app.state.manager = ConnectionManager()
     app.state.store = MessageStore(db_path or os.environ.get("MSG_DB", "messages.db"))
+    app.include_router(sse_router)
 
     @app.websocket("/ws/{username}")
     async def websocket_endpoint(websocket: WebSocket, username: str):
