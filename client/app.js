@@ -1,17 +1,27 @@
 // ================== Settings ==================
-// While the real server is not ready, FAKE_MODE pretends to be the server:
-// it "acknowledges" your messages and sends an automatic reply.
-// Set it to false when Lina's WebSocket server is running.
-const FAKE_MODE = true;
+// FAKE_MODE = true  -> no server needed (demo replies, for testing the screen only)
+// FAKE_MODE = false -> connects to Lina's real WebSocket server
+const FAKE_MODE = false;
 
-// People you can chat with (later this list will come from the server)
+// Port that Lina's server listens on (uvicorn --port 8000)
+const SERVER_PORT = 8000;
+
+// Lina's first version does not send "ack" messages yet.
+// Change this to true when her server replies with {"type":"ack","id":...}.
+// Then unacknowledged messages are re-sent every RETRY_MS until the ack arrives.
+const SERVER_SENDS_ACKS = false;
+const RETRY_MS = 3000;
+
+// People you can chat with (the server has no user list yet)
 const TEAM = ["lina", "amanda", "malak", "nour"];
 
 // ================== State ==================
-let me = null;            // my username
-let activeChat = null;    // the user whose conversation is open
-const chats = {};         // chats["lina"] = [message, message, ...]  (one log per user)
-const seenIds = new Set();// ids already shown, used to avoid duplicates
+let me = null;             // my username
+let activeChat = null;     // the user whose conversation is open
+const chats = {};          // chats["lina"] = [message, ...]  (one log per user)
+const seenIds = new Set(); // ids already shown, used to avoid duplicates
+let ws = null;             // the WebSocket connection
+let retryDelay = 1000;     // wait before reconnecting (doubles up to 10 s)
 
 // ================== Helpers ==================
 const $ = (id) => document.getElementById(id);
@@ -32,6 +42,58 @@ function setStatus(online, text) {
   el.className = "status " + (online ? "online" : "offline");
 }
 
+function mySentMessages() {
+  return Object.values(chats).flat().filter((m) => m.from === me);
+}
+
+function refreshView() {
+  if (activeChat) renderMessages();
+  else renderUserList();
+}
+
+// ================== Protocol adapter ==================
+// ALL message-format code is here. If the server's format changes,
+// only encode() and decode() need to be edited.
+//
+// Our internal message:  {type, id, from, to, ts, body, status}
+// Lina's server today:   in  -> {recipient, message}
+//                        out -> {sender, recipient, message: {text}}
+const PROTOCOL = {
+  encode(msg) {
+    return {
+      // fields Lina's server reads today
+      recipient: msg.to,
+      message: msg.body,
+      // fields of the agreed format (her server ignores them for now)
+      type: "msg",
+      id: msg.id,
+      from: msg.from,
+      to: msg.to,
+      ts: msg.ts,
+      body: msg.body,
+    };
+  },
+
+  decode(raw) {
+    // acknowledgement from the server (agreed format)
+    if (raw.type === "ack") return { type: "ack", id: raw.id };
+
+    // message in the agreed format
+    if (raw.type === "msg" && raw.body !== undefined) {
+      return { type: "msg", id: raw.id, from: raw.from, to: raw.to,
+               ts: raw.ts || Date.now(), body: raw.body, seq: raw.seq };
+    }
+
+    // message in Lina's current format
+    if (raw.sender && raw.message && typeof raw.message.text === "string") {
+      return { type: "msg", id: raw.id || makeId(), from: raw.sender, to: raw.recipient,
+               ts: Date.now(), body: raw.message.text };
+    }
+
+    return null; // unknown message: ignore
+  },
+};
+
 // ================== Login ==================
 $("login-btn").addEventListener("click", login);
 $("username-input").addEventListener("keydown", (e) => {
@@ -40,8 +102,8 @@ $("username-input").addEventListener("keydown", (e) => {
 
 function login() {
   const name = $("username-input").value.trim().toLowerCase();
-  if (!name) {
-    $("login-error").textContent = "Enter a username to continue.";
+  if (!/^[a-z0-9_-]{2,20}$/.test(name)) {
+    $("login-error").textContent = "Use 2-20 letters, numbers, - or _.";
     return;
   }
   me = name;
@@ -55,8 +117,7 @@ function login() {
   if (FAKE_MODE) {
     setStatus(true, "demo mode");
   } else {
-    setStatus(false, "connecting");
-    connectToServer(); // written later
+    connectToServer();
   }
   renderUserList();
 }
@@ -141,8 +202,18 @@ function renderMessages() {
   box.scrollTop = box.scrollHeight; // jump to the newest message
 }
 
-// A message arrived (from the server, or from the fake server)
+// Something arrived from the server (or from the fake server)
 function handleIncoming(msg) {
+  // an acknowledgement for a message I sent
+  if (msg.type === "ack") {
+    const mine = mySentMessages().find((m) => m.id === msg.id);
+    if (mine) {
+      mine.status = "delivered";
+      refreshView();
+    }
+    return;
+  }
+
   if (seenIds.has(msg.id)) return; // duplicate: ignore
   seenIds.add(msg.id);
 
@@ -165,7 +236,6 @@ function sendMessage() {
   const body = input.value.trim();
   if (!body || !activeChat) return;
 
-  // Same fields as the message format in the project handoff document
   const msg = {
     type: "msg",
     id: makeId(),
@@ -184,19 +254,86 @@ function sendMessage() {
   if (FAKE_MODE) {
     fakeServer(msg);
   } else {
-    sendToServer(msg); // written later
+    sendToServer(msg);
   }
 }
 
+// ================== Real server (WebSocket) ==================
+function isOpen() {
+  return ws && ws.readyState === WebSocket.OPEN;
+}
+
+// Address of the server. By default: this page's host + port 8000.
+// To use another server open the page like:  index.html?server=192.168.1.23:8000
+function serverUrl() {
+  const custom = new URLSearchParams(location.search).get("server");
+  const host = custom || (location.hostname || "localhost") + ":" + SERVER_PORT;
+  return "ws://" + host + "/ws/" + encodeURIComponent(me);
+}
+
+function connectToServer() {
+  setStatus(false, "connecting");
+  ws = new WebSocket(serverUrl());
+
+  ws.onopen = () => {
+    retryDelay = 1000;
+    setStatus(true, "connected");
+    flushOutbox(); // send everything that was written while offline
+    // later, once the server supports it: send {type:"sync", since: lastSeq} here
+  };
+
+  ws.onmessage = (event) => {
+    let raw;
+    try {
+      raw = JSON.parse(event.data);
+    } catch (err) {
+      return; // not JSON: ignore
+    }
+    const msg = PROTOCOL.decode(raw);
+    if (msg) handleIncoming(msg);
+  };
+
+  // Connection lost or could not be made: try again, waiting longer each time
+  ws.onclose = () => {
+    setStatus(false, "reconnecting");
+    setTimeout(connectToServer, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 10000);
+  };
+}
+
+function sendToServer(msg) {
+  if (isOpen()) {
+    msg.lastTry = Date.now();
+    ws.send(JSON.stringify(PROTOCOL.encode(msg)));
+    // without acks we can only say "sent"; with acks we wait for "delivered"
+    msg.status = SERVER_SENDS_ACKS ? "sending" : "sent";
+  } else {
+    msg.status = "queued"; // will be sent when the connection is back
+  }
+  refreshView();
+}
+
+function flushOutbox() {
+  mySentMessages()
+    .filter((m) => m.status === "queued")
+    .forEach(sendToServer);
+}
+
+// Re-send messages that were not acknowledged (only when the server sends acks)
+setInterval(() => {
+  if (FAKE_MODE || !SERVER_SENDS_ACKS || !isOpen()) return;
+  mySentMessages()
+    .filter((m) => m.status === "sending" && Date.now() - m.lastTry > RETRY_MS)
+    .forEach(sendToServer);
+}, 1000);
+
 // ================== Fake server (demo only) ==================
 function fakeServer(msg) {
-  // 1) the server "acknowledges" the message
   setTimeout(() => {
     msg.status = "delivered";
     if (activeChat === msg.to) renderMessages();
   }, 400);
 
-  // 2) the other person "replies"
   setTimeout(() => {
     handleIncoming({
       type: "msg",
@@ -207,17 +344,4 @@ function fakeServer(msg) {
       body: "Auto-reply from " + msg.to + ": got '" + msg.body + "'",
     });
   }, 1200);
-}
-
-// ================== Real server (to do) ==================
-// Next steps, once Lina gives the server address:
-//  - connectToServer(): open a WebSocket with  new WebSocket("ws://" + location.host + "/ws")
-//  - sendToServer(msg): send JSON.stringify(msg) and keep it in a pending list until an "ack" arrives
-//  - on reconnect: send {type: "sync", since: lastSeq} to fetch missed messages
-function connectToServer() {
-  console.log("TODO: connect with WebSocket");
-}
-
-function sendToServer(msg) {
-  console.log("TODO: send via WebSocket", msg);
 }
