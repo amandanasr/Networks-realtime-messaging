@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #0f172a; color: #e2e8f0; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  #status { font-size: 14px; margin-bottom: 20px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #ef4444; }
+  .dot.ok { background: #22c55e; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+  .card { background: #1e293b; border-radius: 10px; padding: 16px; }
+  .label { font-size: 13px; color: #94a3b8; }
+  .value { font-size: 30px; font-weight: 600; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Messaging Server Dashboard</h1>
+<div id="status"><span class="dot" id="dot"></span><span id="statusText">connecting...</span></div>
+<div class="grid" id="grid"></div>
+
+<script>
+// key in /metrics JSON -> [label, formatter]
+const FIELDS = {
+  active_connections:  ["Active connections", v => v],
+  messages_per_second: ["Messages / second (10s avg)", v => v],
+  total_messages:      ["Total messages", v => v],
+  bytes_in:            ["Bytes received", formatBytes],
+  bytes_out:           ["Bytes sent", formatBytes],
+  errors:              ["Errors", v => v],
+  avg_latency_ms:      ["Avg latency (ms)", v => v],
+  uptime_seconds:      ["Uptime", formatUptime],
+};
+
+function formatBytes(n) {
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  return (n / 1048576).toFixed(2) + " MB";
+}
+function formatUptime(s) {
+  const m = Math.floor(s / 60);
+  return m + "m " + (s % 60) + "s";
+}
+
+// build the cards once, then only update the numbers
+const grid = document.getElementById("grid");
+const valueEls = {};
+for (const key in FIELDS) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const label = document.createElement("div");
+  label.className = "label";
+  label.textContent = FIELDS[key][0];
+  const value = document.createElement("div");
+  value.className = "value";
+  value.textContent = "-";
+  card.append(label, value);
+  grid.appendChild(card);
+  valueEls[key] = value;
+}
+
+function setStatus(ok, text) {
+  document.getElementById("dot").className = "dot" + (ok ? " ok" : "");
+  document.getElementById("statusText").textContent = text;
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/metrics", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    for (const key in FIELDS) {
+      if (key in data) valueEls[key].textContent = FIELDS[key][1](data[key]);
+    }
+    setStatus(true, "live, updated " + new Date().toLocaleTimeString());
+  } catch (e) {
+    setStatus(false, "server unreachable, retrying...");
+  }
+}
+
+refresh();
+setInterval(refresh, 1000);  // poll every second, no page reload needed
+</script>
+</body>
+</html>
