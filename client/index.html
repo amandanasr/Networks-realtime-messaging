@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page scale correctly on phones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Team Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Screen 1: login -->
+  <main id="login-screen" class="screen login">
+    <h1>Team Chat</h1>
+    <p class="hint">Enter your username to join.</p>
+    <input id="username-input" type="text" placeholder="Username" autocomplete="off" autocapitalize="none">
+    <button id="login-btn" type="button">Join chat</button>
+    <p id="login-error" class="error"></p>
+  </main>
+
+  <!-- Screen 2: chats -->
+  <div id="chat-screen" class="screen chat hidden">
+    <header class="topbar">
+      <button id="back-btn" class="icon-btn hidden" type="button" aria-label="Back to chats">&larr;</button>
+      <h2 id="header-title">Chats</h2>
+      <span id="status" class="status offline">offline</span>
+    </header>
+
+    <!-- List of users you can chat with -->
+    <section id="user-list" class="user-list"></section>
+
+    <!-- One conversation (shown after you tap a user) -->
+    <section id="chat-view" class="chat-view hidden">
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <input id="message-input" type="text" placeholder="Write a message" autocomplete="off">
+        <button id="send-btn" type="button">Send</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
