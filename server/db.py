@@ -54,7 +54,28 @@ def init_db():
 
 
 #USERS 
+MAX_USERNAME_LEN = 32
+MAX_PASSWORD_LEN = 128
+
+def validate_credentials(username: str, password: str):
+    """Return an error string if invalid, or None if OK."""
+    if not username or not username.strip():
+        return "username is required"
+    if username != username.strip() or " " in username:
+        return "username cannot contain spaces"
+    if len(username) > MAX_USERNAME_LEN:
+        return "username too long"
+    if not password:
+        return "password is required"
+    if len(password) > MAX_PASSWORD_LEN:
+        return "password too long"
+    return None
+
+
 def register_user(username: str, password: str) -> bool:
+    """True if created, False if the username already exists or is invalid."""
+    if validate_credentials(username, password) is not None:
+        return False
     """True if created, False if the username already exists."""
     try:
         with closing(get_connection()) as conn:

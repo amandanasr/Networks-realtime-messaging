@@ -86,3 +86,25 @@ def test_special_characters_survive():
     body = 'مرحبا "quotes" {braces} | \\ literal \\n \\t\nline2'
     db.save_message("sp", "nour", "ali", body, "t")
     assert db.get_messages_after_seq("ali", 0)[0]["body"] == body
+
+def test_empty_username_rejected():
+    assert db.register_user("", "pw") is False
+
+
+def test_empty_password_rejected():
+    assert db.register_user("nour", "") is False
+
+
+def test_username_with_spaces_rejected():
+    assert db.register_user("no ur", "pw") is False
+
+
+def test_overlong_username_rejected():
+    assert db.register_user("a" * 33, "pw") is False
+
+def test_data_survives_restart():
+    db.register_user("nour", "hello123")
+    db.save_message("m1", "nour", "ali", "hello", "t")
+    db.init_db()  # simulates a server restart: reopens the same file
+    assert db.authenticate_user("nour", "hello123") is True
+    assert db.get_messages_after_seq("ali", 0)[0]["body"] == "hello"
