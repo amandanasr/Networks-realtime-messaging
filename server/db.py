@@ -46,7 +46,7 @@ def init_db():
                 message_id TEXT NOT NULL UNIQUE,
                 sender TEXT NOT NULL COLLATE NOCASE,
                 receiver TEXT NOT NULL COLLATE NOCASE,
-                timestamp TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
                 sequence_number INTEGER NOT NULL,
                 body TEXT NOT NULL,
                 UNIQUE (receiver, sequence_number))""")
