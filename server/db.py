@@ -77,12 +77,48 @@ def user_exists(username: str) -> bool:
                             (username,)).fetchone() is not None
 
 
+#MESSAGES
+def _row_to_msg(r):
+    """Convert a DB row to the protocol's field names (docs/protocol.md)."""
+    return {"type": "msg", "id": r["message_id"], "from": r["sender"], "to": r["receiver"],
+        "ts": r["timestamp"], "seq": r["sequence_number"], "body": r["body"]} 
 
-if __name__ == "__main__":
-    init_db()
-    success = register_user("nour", "hello123")
-    if success:
-        print("User registered successfully!")
-    else:
-        print("Username already exists!")
-            
+def save_message(message_id, sender, receiver, body, timestamp):
+    """Store a message once. Returns (seq, is_new).
+    Duplicate message_id -> returns the original seq and is_new=False."""
+    with closing(get_connection()) as conn:
+        conn.execute("BEGIN IMMEDIATE") #locked so 2 writers dont have the same seq
+        try:
+            row = conn.execute("SELECT sequence_number FROM messages WHERE message_id = ?",
+                               (message_id,)).fetchone()
+            if row:
+                conn.execute("COMMIT")
+                return row[0], False
+            seq = conn.execute("SELECT COALESCE(MAX(sequence_number), 0) + 1 "
+                   "FROM messages WHERE receiver = ?", (receiver,)).fetchone()[0]
+            conn.execute("""INSERT INTO messages 
+                            (message_id, sender, receiver, timestamp,sequence_number, body) 
+                            VALUES (?, ?, ?, ?, ?, ?)""",
+                         (message_id, sender, receiver, timestamp, seq, body))
+            conn.execute("COMMIT")
+            return seq, True
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+def get_message_history(user1, user2):
+    """Full conversation between two users, oldest first."""
+    with closing(get_connection()) as conn:
+        rows = conn.execute("""SELECT * FROM messages 
+                               WHERE (sender = ? AND receiver = ?) 
+                                OR (sender = ? AND receiver = ?)
+                               ORDER BY id""", (user1, user2, user2, user1)).fetchall()
+    return [_row_to_msg(r) for r in rows]
+
+def get_messages_after_seq(username, last_seq):
+    """Everything addressed to `username` with seq > last_seq (reconnect sync)."""
+    with closing(get_connection()) as conn:
+        rows = conn.execute("""SELECT * FROM messages 
+                               WHERE receiver = ? AND sequence_number > ?
+                               ORDER BY sequence_number""", (username, last_seq)).fetchall()
+    return [_row_to_msg(r) for r in rows]

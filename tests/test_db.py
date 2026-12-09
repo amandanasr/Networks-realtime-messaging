@@ -46,3 +46,43 @@ def test_password_not_stored_plaintext():
 
 def test_same_password_different_hashes():
     assert db.hash_password("same") != db.hash_password("same")
+
+
+#tests for messages
+def test_save_message_returns_seq_and_is_new():
+    seq, is_new = db.save_message("id1", "nour", "ali", "hello", "2026-12-09T10:00:00")
+    assert (seq, is_new) == (1, True)
+
+
+def test_duplicate_message_id_not_stored_twice():
+    db.save_message("id1", "nour", "ali", "hello", "t1")
+    seq, is_new = db.save_message("id1", "nour", "ali", "hello", "t1")
+    assert (seq, is_new) == (1, False)
+    assert len(db.get_messages_after_seq("ali", 0)) == 1
+
+
+def test_seq_increments_per_receiver():
+    assert db.save_message("a", "nour", "ali", "x", "t")[0] == 1
+    assert db.save_message("b", "nour", "ali", "y", "t")[0] == 2
+    assert db.save_message("c", "nour", "sara", "z", "t")[0] == 1  # separate counter
+
+
+def test_get_messages_after_seq():
+    for i in range(1, 4):
+        db.save_message(f"id{i}", "nour", "ali", f"m{i}", "t")
+    missed = db.get_messages_after_seq("ali", 1)
+    assert [m["seq"] for m in missed] == [2, 3]
+
+
+def test_history_both_directions_in_order():
+    db.save_message("1", "nour", "ali", "hello", "t")
+    db.save_message("2", "ali", "nour", "hi", "t")
+    db.save_message("3", "nour", "sara", "other chat", "t")
+    history = db.get_message_history("nour", "ali")
+    assert [m["body"] for m in history] == ["hello", "hi"]
+
+
+def test_special_characters_survive():
+    body = 'مرحبا "quotes" {braces} | \\ literal \\n \\t\nline2'
+    db.save_message("sp", "nour", "ali", body, "t")
+    assert db.get_messages_after_seq("ali", 0)[0]["body"] == body
