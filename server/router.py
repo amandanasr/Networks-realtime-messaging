@@ -1,6 +1,7 @@
 import json
 import time
 import uuid
+from server import metrics
 
 from .connection_manager import ConnectionManager
 from .message_store import MessageStore
@@ -62,7 +63,10 @@ async def handle_frame(raw: str, user: str, manager: ConnectionManager,
             return
         manager.stats["messages"] += 1
         
-        await manager.send_frame(msg["to"], {"type": "msg", **msg, "seq": seq})
+        fwd = {"type": "msg", **msg, "seq": seq}
+        metrics.record_message(bytes_in=len(m["body"].encode("utf-8")),
+                               bytes_out=len(json.dumps(fwd).encode("utf-8")))
+        await manager.send_frame(msg["to"], fwd)
         return
 
     manager.stats["errors"] += 1
