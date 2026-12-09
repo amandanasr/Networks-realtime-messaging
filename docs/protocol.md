@@ -38,3 +38,79 @@ Every message sent across the system uses a JSON object with these fields:
 - No duplication: Server ignores any incoming id already stored; client ignores any incoming id already displayed.
 - Closed sockets: A single client disconnecting only removes that client from active connections and never crashes or blocks others.
 - Symmetric encryption: When enabled, the sender's browser encrypts body before sending and the recipient's browser decrypts body after receiving; the server only stores and forwards ciphertext.
+
+## Additional Envelope Fields (Encryption)
+- enc: boolean. true if body is ciphertext, false (or missing) if plain text.
+- nonce: string (base64). Random value used to encrypt this message. Only present when enc is true.
+
+Encrypted msg example:
+```json
+{"type": "msg", "id": "c3d4e5f6-1111-2222-3333-444455556666", "from": "alice", "to": "bob", "ts": 1760000010000, "body": "q83vEjR0...base64...", "enc": true, "nonce": "Zm9vYmFyMTIz...base64..."}
+```
+
+## Required Fields Per Type
+| type | required fields |
+|------|-----------------|
+| register | type, from, body (password) |
+| login | type, from, body (password) |
+| msg | type, id, from, to, body |
+| sync | type, from, seq |
+| history | type, from (optional: to, to get one chat) |
+| ack | type, id, seq |
+| error | type, body |
+
+## Register / Login / History Examples
+register:
+```json
+{"type": "register", "from": "alice", "body": "alicePassword1"}
+```
+login:
+```json
+{"type": "login", "from": "alice", "body": "alicePassword1"}
+```
+Server replies to register/login with an ack on success:
+```json
+{"type": "ack", "from": "server", "to": "alice", "body": "ok", "seq": 0}
+```
+history request:
+```json
+{"type": "history", "from": "alice", "to": "bob"}
+```
+history reply: a list of msg objects, oldest first:
+```json
+{"type": "history", "from": "server", "to": "alice", "body": "[...list of msg objects...]"}
+```
+
+## Error Codes
+The server replies with type "error". The body starts with the code, then a colon, then a detail.
+Example: `"body": "MISSING_FIELD: to"`
+
+| Code | Meaning |
+|------|---------|
+| MALFORMED_JSON | Message is not valid JSON |
+| MISSING_FIELD | A required field is missing (detail names the field) |
+| UNKNOWN_TYPE | type is not one of the allowed values |
+| BODY_TOO_LARGE | body is longer than 10,000 characters |
+| UNKNOWN_RECIPIENT | The "to" user does not exist |
+| AUTH_REQUIRED | Client must log in first |
+| BAD_CREDENTIALS | Wrong username or password |
+| USERNAME_TAKEN | register failed, username already exists |
+
+A malformed message never closes the connection. The server sends an error and keeps going.
+
+## Protocol A Endpoint
+- WebSocket URL: `ws://SERVER_IP:8000/ws`
+- Every frame is one JSON envelope.
+
+## Protocol B Endpoints (HTTP + SSE)
+| Method and path | Purpose |
+|-----------------|---------|
+| POST /api/register | Body: register envelope. Returns ack or error |
+| POST /api/login | Body: login envelope. Returns ack or error |
+| POST /api/send | Body: msg envelope. Returns ack or error |
+| GET /api/stream?user=bob&last_seq=10 | SSE stream. Server first pushes every message with seq greater than last_seq, then new messages live |
+| GET /api/history?user=bob&with=alice | Returns the msg list for that chat |
+
+- SSE event format: `id: <seq>` line, then `data: <json envelope>` line, then a blank line.
+- On reconnect, the browser sends the Last-Event-ID header. The server uses it like last_seq.
+- Same JSON envelope and same error codes as Protocol A.
