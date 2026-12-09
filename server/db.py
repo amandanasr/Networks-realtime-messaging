@@ -97,6 +97,12 @@ def user_exists(username: str) -> bool:
         return conn.execute("SELECT 1 FROM users WHERE username = ?",
                             (username,)).fetchone() is not None
 
+def list_users():
+    """All registered usernames (for the chat list)."""
+    with closing(get_connection()) as conn:
+        return [r["username"] for r in
+                conn.execute("SELECT username FROM users ORDER BY username")]
+
 
 #MESSAGES
 def _row_to_msg(r):
