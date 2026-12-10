@@ -33,11 +33,14 @@ class ProtocolError(Exception):
         super().__init__(f"{code}: {detail}")
 
 
-def parse_message(raw):
+def parse_message(raw, default_from=None):
     """
     Validate one incoming message.
 
     raw: a JSON string (or bytes).
+    default_from: for connection-based clients (WebSocket) the server already
+        knows who is connected, so it passes the username here and it is used
+        as "from" (overriding any fake value the client sent).
     Returns: the message as a dict if it is valid.
     Raises: ProtocolError with a code from docs/protocol.md if not.
     """
@@ -50,6 +53,10 @@ def parse_message(raw):
     # 2. Must be a JSON object, not a list or a number
     if not isinstance(msg, dict):
         raise ProtocolError("MALFORMED_JSON", "message must be a JSON object")
+
+    # Server knows who is connected: fill in (and override) "from"
+    if default_from is not None:
+        msg["from"] = default_from
 
     # 3. The type must be one we know
     msg_type = msg.get("type")
