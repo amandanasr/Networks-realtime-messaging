@@ -49,8 +49,48 @@ CSEN 503 real-time client-server messaging system.
 
 ## Application layer (Protocol A, Protocol B)
 
+**Message format (shared by both protocols, see docs/protocol.md)**
+- One JSON envelope: `type`, `id` (UUID), `from`, `to`, `ts`, `body`, `seq`, plus `enc` and `nonce` for encrypted messages.
+- Types: `register`, `login`, `msg`, `ack`, `sync`, `history`, `error`.
+- `id` is made by the sender, so retries are detected as duplicates. `seq` is assigned by the server per recipient, so a client can ask for everything newer after reconnecting.
+
+**Protocol A: WebSocket (full duplex)**
+- One persistent connection per client at `ws://SERVER_IP:8000/ws/{username}`. Both sides send JSON text frames at any time.
+- The server stores the message, sends an `ack` with its `seq`, then forwards it to the recipient if online.
+- On reconnect the client sends `sync` with its last `seq` and the server pushes every newer message.
+
+**Protocol B: HTTP POST + Server-Sent Events (SSE)**
+- Send: `POST /api/send` with the JSON envelope. The HTTP response is the `ack` or an `error`.
+- Receive: `GET /api/stream?user=bob&last_seq=N` stays open (`text/event-stream`). The server first replays messages newer than `last_seq`, then pushes new ones live, with a keepalive comment every 15 s.
+- Reconnect: the browser resends the last event `id` as the `Last-Event-ID` header, so nothing is missed or repeated.
+- Registration, login and history use `/api/register`, `/api/login`, `/api/history`.
+
+**Why these two and how they differ**
+- WebSocket is one two-way connection with low overhead per message. SSE is one-way (server to client), so sending needs a separate HTTP request each time.
+- Both reuse the same store, ack and forward logic, so only the transport differs. This makes the latency and throughput comparison fair.
+
+**Validation and error handling**
+- Every incoming message, from either protocol, goes through one function, `parse_message()` in `server/protocol.py`.
+- Checks in order: valid JSON, JSON object, known `type`, required fields for that type, `body` is a string of at most 10,000 characters, `nonce` present when `enc` is true.
+- Errors use fixed codes: `MALFORMED_JSON`, `UNKNOWN_TYPE`, `MISSING_FIELD`, `BODY_TOO_LARGE`. A bad message gets an `error` reply and never closes the connection or affects other clients.
+- Over WebSocket the server overwrites `from` with the connected username, so a client cannot fake a sender.
+
 ## Additional features
+
+**Feature: symmetric end-to-end encryption with an on/off toggle**
+- Users type the same shared passphrase in Settings. It stays in browser memory and is never sent to the server.
+- Key: PBKDF2-HMAC-SHA256 (10,000 rounds, fixed salt) from the passphrase, then separate encryption and MAC keys.
+- Cipher: ChaCha20 with a fresh random 12-byte nonce per message. The body sent is base64(ciphertext + HMAC-SHA256 tag), so a changed message fails to decrypt.
+- Written in plain JavaScript (`client/chatcrypto.js`) because the browser's `crypto.subtle` is disabled on plain `http://192.168.x.x` pages.
+- Sender's browser encrypts `body` and sets `enc: true` and `nonce`. The recipient's browser decrypts. A wrong passphrase shows "cannot decrypt" instead of crashing.
+- The server only stores and forwards ciphertext. It keeps `enc` and `nonce` in extra database columns, so encrypted messages also decrypt after history loads and reconnect sync.
+- The toggle turns encryption on and off per user, which is what the encrypted vs unencrypted comparison uses.
+- Limits: the passphrase is shared out of band, there is no forward secrecy, and the cipher is a course implementation, not an audited library.
+
 ## Performance evaluation
 ## Team contributions
+
+- Malak: `docs/protocol.md`, shared validator (`server/protocol.py`), Protocol B server (`server/routes/sse.py`), encryption support in the server (storing and forwarding `enc` and `nonce`), tests, and the application-layer and encryption sections.
+
 - Lina (Member 1): connection manager and its tests; routing, ack, dedupe, reconnect sync and closed-socket handling written with LLM assistance, then reviewed, run and tested by her (11 automated tests plus manual WebSocket tests).
 - Amanda (Member 2): web client (index.html, app.js, style.css, chatcrypto.js) written with LLM assistance, then read, run and tested by her.
