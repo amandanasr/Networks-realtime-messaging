@@ -99,7 +99,7 @@ Example: `"body": "MISSING_FIELD: to"`
 A malformed message never closes the connection. The server sends an error and keeps going.
 
 ## Protocol A Endpoint
-- WebSocket URL: `ws://SERVER_IP:8000/ws`
+- WebSocket URL: `ws://SERVER_IP:8000/ws/{username}`
 - Every frame is one JSON envelope.
 
 ## Protocol B Endpoints (HTTP + SSE)
