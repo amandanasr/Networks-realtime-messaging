@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>crypto test</title>
+<pre id="out"></pre>
+<script src="nacl-fast.min.js"></script>
+<script src="nacl-util.min.js"></script>
+<script src="crypto.js"></script>
+<script>
+const out = [];
+function check(name, ok) { out.push((ok ? "PASS  " : "FAIL  ") + name); }
+
+ChatCrypto.setPassphrase("secret123");
+const m = ChatCrypto.encryptText("hello bob");
+check("body is not plaintext", m.body !== "hello bob");
+check("enc flag is true", m.enc === true);
+check("nonce present", !!m.nonce);
+check("decrypts with same passphrase", ChatCrypto.decryptText(m.body, m.nonce) === "hello bob");
+
+const m2 = ChatCrypto.encryptText("hello bob");
+check("same text gives different ciphertext", m.body !== m2.body);
+
+check("emoji and Arabic survive", (() => {
+  const t = "مرحبا 😀";
+  const e = ChatCrypto.encryptText(t);
+  return ChatCrypto.decryptText(e.body, e.nonce) === t;
+})());
+
+ChatCrypto.setPassphrase("wrong");
+check("wrong passphrase returns null", ChatCrypto.decryptText(m.body, m.nonce) === null);
+check("garbage returns null", ChatCrypto.decryptText("!!!", "???") === null);
+
+document.getElementById("out").textContent = out.join("\n");
+</script>

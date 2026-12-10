@@ -14,7 +14,9 @@ class MessageStore:
     def save(self, msg: dict) -> tuple[int, bool]:
         """Store a message once. Returns (seq, is_new)."""
         return db.save_message(msg["id"], msg["from"], msg["to"],
-                               msg["body"], msg["ts"])
+                               msg["body"], msg["ts"],
+                               enc=msg.get("enc", False),
+                               nonce=msg.get("nonce"))
 
     def messages_since(self, user: str, seq: int) -> list[dict]:
         """Everything addressed to `user` newer than `seq` (reconnect sync)."""
