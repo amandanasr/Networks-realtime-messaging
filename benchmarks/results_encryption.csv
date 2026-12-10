@@ -1,0 +1,3 @@
+mode,n,plain_bytes,body_bytes,mean_ms,median_ms,p95_ms
+none,300,100,100,9.67,9.28,12.6
+secretbox,300,100,188,9.92,9.5,12.96
