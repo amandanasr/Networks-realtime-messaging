@@ -13,6 +13,7 @@ from server.message_store import MessageStore
 from server.router import handle_frame
 from server.routes.auth import router as auth_router
 from server.routes.monitoring import router as monitoring_router
+from server.routes.sse import router as sse_router
 
 log = logging.getLogger("server")
 
@@ -23,6 +24,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     app.state.store = MessageStore(db_path or os.environ.get("MSG_DB", "messages.db"))
     app.include_router(monitoring_router)   # /metrics and /dashboard
     app.include_router(auth_router)         # /api/register, /api/login, /api/users, /api/history
+    app.include_router(sse_router)          # /api/send and /api/stream (Protocol B)
 
     @app.websocket("/ws/{username}")
     async def websocket_endpoint(websocket: WebSocket, username: str):
