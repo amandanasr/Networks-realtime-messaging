@@ -32,9 +32,25 @@ CSEN 503 real-time client-server messaging system.
 - Bad input returns an `error` frame and the connection stays open.
 - The sender (`from`) is taken from the socket's username, so it cannot be spoofed.
 
+## Client application and UI
+- Plain HTML/CSS/JavaScript, no framework: `client/index.html`, `style.css`, `app.js`, `chatcrypto.js`. Mobile-first layout for phones in portrait mode.
+- Screens: login/register, chat list (unread counter per user), conversation view (message bubbles with time and status), Settings panel.
+- Login: username and password. Register calls `POST /api/register`, login calls `POST /api/login` and returns a token. The token is kept in memory only and sent as `Authorization: Bearer` on `/api/users` and `/api/history`. If the server forgets the token (restart), the client returns to the login screen.
+- One separate chat log per user. The user list comes from `GET /api/users`; the stored conversation comes from `GET /api/history`, so a new device shows old messages.
+- Sending: the client creates a UUID `id` for each message. The bubble shows "sending" until the server's `ack` arrives, then "sent".
+- Retry until ack: no ack after 3 s means the same message (same `id`) is sent again, up to 5 tries, then "failed" (tap to retry). While offline, messages wait as "queued" and are sent after reconnecting.
+- No duplicates: the client remembers every `id` it has shown and ignores repeats (re-delivery, history, sync).
+- Reconnect: the badge shows connected / reconnecting / offline. After a drop the client retries after 1 s, doubling up to 10 s. After connecting it sends `sync` with its last `seq` and the server pushes the missed messages. A gap in the `seq` numbers triggers another sync.
+- Chats, unread counters and the last `seq` are saved per user in the browser (`localStorage`), so they survive a page reload.
+- Protocol switch in Settings: A = WebSocket (`/ws/<username>`), B = HTTP POST `/api/send` + Server-Sent Events (`/api/stream`). The message logic is the same for both; only the transport code differs.
+- Encryption: toggle and passphrase in Settings. The passphrase stays in memory. `chatcrypto.js` uses ChaCha20 + HMAC-SHA256 with a key derived by PBKDF2 and a new random 12-byte nonce per message. The body goes out as base64 with `enc` and `nonce`. It is written in plain JavaScript because the browser's Web Crypto API is disabled on `http://192.168.x.x` pages. Messages received while locked show a placeholder and decrypt once the passphrase is entered.
+- Input checks: empty messages are not sent, maximum 1000 characters, usernames 2-20 characters (letters, digits, `-`, `_`). Server errors (for example "message too long") are shown on the message bubble.
+- Measurement: Settings shows the average time from sending to the server's ack for each protocol, with and without encryption (used in the performance evaluation).
+
 ## Application layer (Protocol A, Protocol B)
 
 ## Additional features
 ## Performance evaluation
 ## Team contributions
 - Lina (Member 1): connection manager and its tests; routing, ack, dedupe, reconnect sync and closed-socket handling written with LLM assistance, then reviewed, run and tested by her (11 automated tests plus manual WebSocket tests).
+- Amanda (Member 2): web client (index.html, app.js, style.css, chatcrypto.js) written with LLM assistance, then read, run and tested by her.
