@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Makes the page scale correctly on phones (cover = use the whole screen, even around the notch) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Team Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Screen 1: login -->
+  <main id="login-screen" class="screen login">
+    <h1>Team Chat</h1>
+    <p id="login-hint" class="hint">Enter your username to join.</p>
+    <input id="username-input" type="text" placeholder="Username" autocomplete="off" autocapitalize="none" maxlength="20">
+    <!-- the password field and the Create account button only appear when AUTH_ENABLED is true in app.js -->
+    <input id="password-input" class="hidden" type="password" placeholder="Password" autocomplete="current-password" maxlength="100">
+    <button id="login-btn" type="button">Join chat</button>
+    <button id="register-btn" class="secondary hidden" type="button">Create account</button>
+    <p id="login-error" class="error"></p>
+  </main>
+
+  <!-- Screen 2: chats -->
+  <div id="chat-screen" class="screen chat hidden">
+    <header class="topbar">
+      <button id="back-btn" class="icon-btn hidden" type="button" aria-label="Back to chats">&larr;</button>
+      <h2 id="header-title">Chats</h2>
+      <span id="status" class="status offline">offline</span>
+      <button id="settings-btn" class="text-btn" type="button">Settings</button>
+      <button id="logout-btn" class="text-btn" type="button">Log out</button>
+    </header>
+
+    <!-- List of users you can chat with -->
+    <section id="user-list" class="user-list"></section>
+
+    <!-- One conversation (shown after you tap a user) -->
+    <section id="chat-view" class="chat-view hidden">
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <input id="message-input" type="text" placeholder="Write a message" autocomplete="off" maxlength="1000">
+        <button id="send-btn" type="button">Send</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Settings: protocol switch, encryption and the measured times -->
+  <section id="settings" class="settings hidden" aria-label="Settings">
+    <div class="settings-card">
+      <div class="settings-head">
+        <h3>Settings</h3>
+        <button id="settings-close" class="text-btn dark" type="button">Close</button>
+      </div>
+      <p id="settings-note" class="note"></p>
+
+      <fieldset>
+        <legend>Protocol</legend>
+        <label><input type="radio" name="transport" value="ws" checked> A: WebSocket</label>
+        <label><input type="radio" name="transport" value="http"> B: HTTP + Server-Sent Events</label>
+      </fieldset>
+
+      <!-- only shown when chatcrypto.js is loaded -->
+      <fieldset id="crypto-box" class="hidden">
+        <legend>Encryption</legend>
+        <label><input id="crypto-on" type="checkbox"> Encrypt my messages</label>
+        <input id="crypto-pass" type="password" placeholder="Shared passphrase" autocomplete="off">
+      </fieldset>
+
+      <fieldset>
+        <legend>Time until the server confirms a message</legend>
+        <p id="stats-text" class="stats"></p>
+        <button id="stats-reset" class="text-btn dark" type="button">Reset</button>
+      </fieldset>
+    </div>
+  </section>
+
+  <!-- Encryption (defines window.ChatCrypto) -->
+  <script src="chatcrypto.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
