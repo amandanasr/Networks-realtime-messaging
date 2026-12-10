@@ -67,6 +67,12 @@ async def handle_frame(raw: str, user: str, manager: ConnectionManager,
                "to": m["to"], "body": m["body"],
                "ts": m["ts"] if isinstance(m.get("ts"), int) else int(time.time() * 1000)}
 
+        # Encrypted message: keep the flag and nonce so the receiver can decrypt.
+        # The body is already ciphertext; the server never sees the plain text.
+        if m.get("enc") is True:
+            msg["enc"] = True
+            msg["nonce"] = m["nonce"]
+
         seq, is_new = store.save(msg)
         await manager.send_frame(user, frame("ack", user, "stored", msg["id"], seq))
         if not is_new:
