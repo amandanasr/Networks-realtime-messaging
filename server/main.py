@@ -4,8 +4,10 @@ import logging
 import os
 import time
 from typing import Optional
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 
 from server import metrics
 from server.connection_manager import ConnectionManager
@@ -46,7 +48,8 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             # removes only THIS client; everyone else keeps working
             metrics.connection_closed()
             await manager.disconnect(username, websocket)
-
+    # LAST on purpose: serves the phone page (client/) at http://<ip>:8000/
+    app.mount("/", StaticFiles(directory=str(Path(__file__).parent.parent / "client"), html=True), name="client")
     return app
 
 
