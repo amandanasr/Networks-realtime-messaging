@@ -47,7 +47,7 @@ def test_bad_input_and_disconnect_do_not_break_others(client):
         a.send_text("not json")
         assert a.receive_json()["type"] == "error"  # lina survives
         a.send_json({"type": "msg", "id": "x", "body": "no recipient"})
-        assert "'to'" in a.receive_json()["body"]
+        assert "MISSING_FIELD: to" in a.receive_json()["body"]
         a.send_json(msg("y", "ahmed", "hello"))
         assert a.receive_json()["type"] == "ack"    # stored for offline ahmed
 
