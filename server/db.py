@@ -46,11 +46,17 @@ def init_db():
                 message_id TEXT NOT NULL UNIQUE,
                 sender TEXT NOT NULL COLLATE NOCASE,
                 receiver TEXT NOT NULL COLLATE NOCASE,
-                timestamp TEXT NOT NULL,
+                timestamp INTEGER NOT NULL,
                 sequence_number INTEGER NOT NULL,
                 body TEXT NOT NULL,
                 UNIQUE (receiver, sequence_number))""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_msg_pair ON messages(sender, receiver)")
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(messages)").fetchall()]
+        if "enc" not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN enc INTEGER NOT NULL DEFAULT 0")
+        if "nonce" not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN nonce TEXT")
+        conn.commit()
 
 
 #USERS 
@@ -97,16 +103,29 @@ def user_exists(username: str) -> bool:
         return conn.execute("SELECT 1 FROM users WHERE username = ?",
                             (username,)).fetchone() is not None
 
+def list_users():
+    """All registered usernames (for the chat list)."""
+    with closing(get_connection()) as conn:
+        return [r["username"] for r in
+                conn.execute("SELECT username FROM users ORDER BY username")]
+
 
 #MESSAGES
 def _row_to_msg(r):
-    """Convert a DB row to the protocol's field names (docs/protocol.md)."""
-    return {"type": "msg", "id": r["message_id"], "from": r["sender"], "to": r["receiver"],
-        "ts": r["timestamp"], "seq": r["sequence_number"], "body": r["body"]} 
+    """Convert a DB row to the protocol's field names (docs/protocol.md).
+    Encrypted messages also carry enc=True and their nonce, so the receiver
+    can decrypt after history or reconnect sync."""
+    msg = {"type": "msg", "id": r["message_id"], "from": r["sender"], "to": r["receiver"],
+        "ts": r["timestamp"], "seq": r["sequence_number"], "body": r["body"]}
+    if r["enc"]:
+        msg["enc"] = True
+        msg["nonce"] = r["nonce"]
+    return msg
 
-def save_message(message_id, sender, receiver, body, timestamp):
+def save_message(message_id, sender, receiver, body, timestamp, enc=False, nonce=None):
     """Store a message once. Returns (seq, is_new).
-    Duplicate message_id -> returns the original seq and is_new=False."""
+    Duplicate message_id -> returns the original seq and is_new=False.
+    For encrypted messages, body is ciphertext and nonce is stored beside it."""
     with closing(get_connection()) as conn:
         conn.execute("BEGIN IMMEDIATE") #locked so 2 writers dont have the same seq
         try:
@@ -117,10 +136,11 @@ def save_message(message_id, sender, receiver, body, timestamp):
                 return row[0], False
             seq = conn.execute("SELECT COALESCE(MAX(sequence_number), 0) + 1 "
                    "FROM messages WHERE receiver = ?", (receiver,)).fetchone()[0]
-            conn.execute("""INSERT INTO messages 
-                            (message_id, sender, receiver, timestamp,sequence_number, body) 
-                            VALUES (?, ?, ?, ?, ?, ?)""",
-                         (message_id, sender, receiver, timestamp, seq, body))
+            conn.execute("""INSERT INTO messages
+                            (message_id, sender, receiver, timestamp, sequence_number, body, enc, nonce)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                         (message_id, sender, receiver, timestamp, seq, body,
+                          1 if enc else 0, nonce))
             conn.execute("COMMIT")
             return seq, True
         except Exception:
