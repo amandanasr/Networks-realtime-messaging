@@ -563,6 +563,7 @@ function renderMessages() {
     bubble.className = "bubble " + (mine ? "mine" : "theirs") + (failed ? " failed" : "");
 
     const text = document.createElement("div");
+    text.className = "bubble-text";
     text.textContent = msg.body; // textContent (not innerHTML) so typed HTML is never run
 
     const meta = document.createElement("div");
@@ -744,17 +745,12 @@ function enqueueIncoming(raw) {
 
 // ================== Sending ==================
 $("send-btn").addEventListener("click", sendMessage);
-// ================== Sending ==================
-$("send-btn").addEventListener("click", sendMessage);
 // Laptop: Enter sends, Shift+Enter = new line.
 // Phone (touch screen): the return key makes a new line; the Send button sends.
 const isTouch = window.matchMedia("(pointer: coarse)").matches;
 $("message-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !isTouch) { e.preventDefault(); sendMessage(); }
 });
-
-// Takes the text from the message box and sends it to the open chat
-function sendMessage() {
 
 // Takes the text from the message box and sends it to the open chat
 function sendMessage() {
