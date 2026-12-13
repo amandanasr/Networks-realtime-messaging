@@ -17,8 +17,10 @@ CSEN 503 real-time client-server messaging system.
 - Find the laptop's Wi-Fi IP (macOS `ipconfig getifaddr en0`, Windows `ipconfig`).
 - Allow inbound TCP 8000 in the laptop firewall.
 - Phones join the same Wi-Fi and open `http://<laptop-ip>:8000/` (the server also serves the client page). Register all accounts before the demo.
+- Live metrics dashboard: `http://<laptop-ip>:8000/dashboard` (JSON at `/metrics`).
 - Fallback: if campus Wi-Fi blocks device-to-device traffic (client isolation), use a phone hotspot or small router.
 - Tests: `python -m pytest -v`.
+- Folders: `server/` (main, connection manager, router, protocol validator, db, metrics, routes), `client/` (web page), `docs/` (protocol and design document), `benchmarks/` (measurement scripts and results), `tests/`.
 
 ## Network / Link layer
 
@@ -37,7 +39,7 @@ CSEN 503 real-time client-server messaging system.
 - Reconnect sync: server assigns a per-recipient `seq`; client sends `{"type":"sync","seq":N}` and the server pushes all messages with seq > N immediately.
 - Closed sockets: every send is in try/except; a failed socket is removed alone; one client leaving never affects the others.
 - Bad input returns an `error` frame and the connection stays open.
-- The sender (`from`) is taken from the socket's username, so it cannot be spoofed.
+- Protocol A: the sender (`from`) is taken from the socket's username, so it cannot be spoofed.
 - Dead connections: the ping flags in the start command detect a phone that silently left Wi-Fi within about 10 s and remove only that socket.
 
 ## Client application and UI
@@ -76,6 +78,7 @@ CSEN 503 real-time client-server messaging system.
 - Receive: `GET /api/stream?user=bob&last_seq=N` stays open (`text/event-stream`). The server first replays messages newer than `last_seq`, then pushes new ones live, with a keepalive comment every 15 s.
 - Reconnect: the browser resends the last event `id` as the `Last-Event-ID` header, so nothing is missed or repeated.
 - Registration, login and history use `/api/register`, `/api/login`, `/api/history`.
+- Limit: in Protocol B the sender comes from the `from` field of the request (there is no login check), so it can be spoofed, unlike Protocol A.
 
 **Why these two and how they differ**
 
@@ -98,7 +101,7 @@ CSEN 503 real-time client-server messaging system.
 - `GET /api/history?with=<user>` returns the conversation history, while `GET /api/users` provides the user list for the chat interface.
 - `server/db.py` contains the database operations, accessed by the rest of the server through `MessageStore`.
 - Passwords are never stored as plain text. Each password is hashed using PBKDF2-HMAC-SHA256 with 200,000 iterations and a random 16-byte salt per user. Password comparisons are performed in constant time.
-- Usernames are unique and case-insensitive, with length and character rules validated.
+- Usernames are unique and case-insensitive. The server rejects empty names, names with spaces and names over 32 characters; the client also limits them to letters, digits, `-` and `_`.
 - After successful login, the server returns a random token. The history and user-list endpoints require this token through the `Authorization: Bearer <token>` header.
 - SQLite uses WAL mode, allowing reads to continue while writes are taking place. Stored messages and user accounts remain available after a server restart.
 - Database persistence supports reliable delivery: messages are stored before acknowledgements are sent, and unique message IDs prevent duplicate storage.
@@ -113,7 +116,7 @@ CSEN 503 real-time client-server messaging system.
 - Sender's browser encrypts `body` and sets `enc: true` and `nonce`. The recipient's browser decrypts. A wrong passphrase shows "cannot decrypt" instead of crashing.
 - The server only stores and forwards ciphertext. It keeps `enc` and `nonce` in extra database columns, so encrypted messages also decrypt after history loads and reconnect sync.
 - The toggle turns encryption on and off per user, which is what the encrypted vs unencrypted comparison uses.
-- Limits: the passphrase is shared out of band, there is no forward secrecy, and the cipher is a course implementation, not an audited library.
+- Limits: one shared passphrase for all chats, the passphrase is shared out of band, there is no forward secrecy, sender, recipient, time and size stay visible to the server, and the cipher is a course implementation, not an audited library.
 
 ## Server metrics
 
@@ -129,7 +132,7 @@ CSEN 503 real-time client-server messaging system.
 
 - The server was run using Uvicorn with SQLite. Clients and server were run on localhost for the benchmark tests.
 - Latency was measured from sending a message until the receiver received it, using one clock.
-- The benchmark scripts are `benchmarks/bench_ws.py` and `benchmarks/bench_scale.py`.
+- The benchmark scripts are `benchmarks/bench_ws.py`, `benchmarks/bench_scale.py` and `benchmarks/bench_encryption.py`.
 - Five warm-up messages were discarded before collecting measurements. Raw results are stored in `benchmarks/*.csv`.
 
 **Metric 1: Message latency and throughput**
@@ -148,11 +151,12 @@ CSEN 503 real-time client-server messaging system.
 
 **Metric 3: Plain versus encrypted messages**
 
-- The benchmark compared 300 messages using Protocol A on localhost, with a 100-byte plaintext body.
-- The plain-message run had a mean latency of 9.67 ms, median latency of 9.28 ms, and 95th-percentile latency of 12.60 ms.
-- The encrypted-message run had a mean latency of 9.92 ms, median latency of 9.50 ms, and 95th-percentile latency of 12.96 ms.
-- The measured difference in mean latency was approximately 0.25 ms (around 3%), which is small compared with the overall message-processing time.
-- Encryption increased the transmitted body size from 100 bytes to 188 bytes because of the nonce, authentication tag, and base64 encoding. The benchmark used PyNaCl's XSalsa20-Poly1305 implementation for its encrypted test; this measures the benchmark-side encryption path and is not a direct measurement of the browser's JavaScript encryption performance.
+- Protocol A on localhost, 300 messages per run, 100-byte plaintext body, 3 runs. The benchmark uses the same scheme as the client (PBKDF2 key, ChaCha20, HMAC-SHA256, 12-byte nonce) and includes encryption and decryption in the timed path.
+- Plain messages: mean 9.56–10.71 ms, median 9.16–10.27 ms, 95th percentile 12.37–13.99 ms.
+- Encrypted messages: mean 9.46–12.39 ms, median 9.13–12.16 ms, 95th percentile 11.73–16.80 ms.
+- The difference in mean latency was +1.68 ms, +0.08 ms and -0.21 ms in the three runs. It is not consistent, and the first run was slower for both modes, so these runs do not show a reliable latency cost for encryption. Encrypting 100 bytes takes microseconds, while the SQLite commit before each ack takes about 10 ms.
+- Message size: the body plus nonce grew from 100 B to 192 B (1.92x). The 32-byte HMAC tag is added to the ciphertext, base64 makes it 4/3 larger (176 characters), and the 12-byte nonce adds 16 characters. The overhead is fixed per message, so a 1000-byte message would grow by about 1.39x (calculated, not measured).
+- Limit: the script measures the encryption in Python, not the plain-JavaScript `chatcrypto.js` running in a phone's browser. Browser timing was not measured.
 
 **Protocol comparison and limitations**
 
