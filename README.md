@@ -138,8 +138,8 @@ CSEN 503 real-time client-server messaging system.
 **Metric 1: Message latency and throughput**
 
 - Protocol A was tested with two clients and 300 messages per run.
-- For 100-byte message bodies (two runs), mean latency was approximately 10.07–10.14 ms, with a 95th-percentile latency of 13.6–13.8 ms and throughput of 109–122 messages per second.
-- For 1000-byte message bodies (three runs), mean latency was approximately 10.03–10.85 ms, with a 95th-percentile latency of 12.6–14.5 ms and throughput of 60–117 messages per second.
+- For 100-byte message bodies (three runs), mean latency was approximately 9.96–10.14 ms, with a 95th-percentile latency of 13.6–14.2 ms and throughput of 109–122 messages per second.
+- For 1000-byte message bodies (four runs), mean latency was approximately 10.03–10.85 ms, with a 95th-percentile latency of 12.6–15.0 ms and throughput of 60–117 messages per second.
 - Latency remained similar for the tested message sizes. The SQLite commit before acknowledgement is a likely contributor to latency because it ensures that a message is stored before the sender receives confirmation. Throughput varied between runs, and the cause of this variation was not isolated.
 
 **Metric 2: Scalability with increasing clients**
