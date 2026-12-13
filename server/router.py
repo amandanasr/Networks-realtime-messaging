@@ -79,6 +79,14 @@ async def handle_frame(raw: str, user: str, manager: ConnectionManager,
             manager.stats["duplicates"] += 1
             return
         manager.stats["messages"] += 1
+                # Shown in the server window so the TA can see what the server handles.
+        # For an encrypted message the body printed here is ciphertext.
+        try:
+            line = f"[msg] {user} -> {msg['to']} | enc={msg.get('enc', False)} | seq={seq} | body={msg['body'][:60]}"
+            # backslashreplace: a window that cannot show Arabic prints \u escapes instead of failing
+            print(line.encode("ascii", "backslashreplace").decode("ascii"), flush=True)
+        except Exception:
+            pass  # logging must never stop a message from being delivered
 
         fwd = {"type": "msg", **msg, "seq": seq}
         metrics.record_message(bytes_in=len(m["body"].encode("utf-8")),
