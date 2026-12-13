@@ -189,6 +189,8 @@ input:focus-visible {
   border-radius: 14px;
   overflow-wrap: anywhere;
 }
+/* keeps the line breaks of multi-line messages */
+.bubble-text { white-space: pre-wrap; }
 .bubble.mine   { align-self: flex-end;   background: var(--accent);  color: var(--accent-ink); border-bottom-right-radius: 4px; }
 .bubble.theirs { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
 
@@ -213,12 +215,14 @@ input:focus-visible {
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
-.composer input {
+.composer textarea {
   flex: 1;
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  resize: none;
+  font: inherit;
 }
 .composer button {
   padding: 0 18px;
